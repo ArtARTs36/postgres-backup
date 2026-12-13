@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 
 	"github.com/artarts36/postgres-backup/internal/backup"
 	"github.com/artarts36/postgres-backup/internal/config"
@@ -22,7 +21,7 @@ type App struct {
 	storage storage.Storage
 }
 
-func NewApp(cfg *config.Config, metrics metrics.Collector) (*App, error) {
+func NewApp(cfg *config.Config, metrics metrics.Collector, results *slog.Logger) (*App, error) {
 	app := &App{
 		cfg: cfg,
 	}
@@ -32,7 +31,7 @@ func NewApp(cfg *config.Config, metrics metrics.Collector) (*App, error) {
 	}
 
 	var err error
-	app.backupCreator, err = backup.NewCreator(metrics, app.storage)
+	app.backupCreator, err = backup.NewCreator(metrics, app.storage, results)
 	if err != nil {
 		return nil, fmt.Errorf("init backup creator: %w", err)
 	}
@@ -50,9 +49,7 @@ func (app *App) Run(ctx context.Context) error {
 
 		err := app.run(ctx, dbName)
 		if err != nil {
-			slog.ErrorContext(ctx, "[app] failed to backup", slog.String("database", dbName))
-
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("database %s: %w", dbName, err))
 		}
 	}
 
@@ -71,10 +68,6 @@ func (app *App) run(ctx context.Context, dbName string) error {
 	if err != nil {
 		return fmt.Errorf("create backup: %w", err)
 	}
-
-	slog.Info("[app] backup created successfully",
-		slog.String("database", dbName),
-	)
 
 	slog.Info("[app] cleaning old backups",
 		slog.String("database", dbName),
@@ -105,8 +98,7 @@ func (app *App) initStorage() error {
 	switch app.cfg.StorageType {
 	case config.StorageTypeFS:
 		if app.cfg.FSRoot == "" {
-			slog.Error("FS_ROOT is required when STORAGE_TYPE=fs")
-			os.Exit(1)
+			return errors.New("FS_ROOT is required when STORAGE_TYPE=fs")
 		}
 		store, err = storage.NewFileSystemStorage(app.cfg.FSRoot)
 		if err != nil {

@@ -14,11 +14,14 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X 'main.Version=${APP_VERSION}' -X 'main.BuildDate=${BUILD_TIME}'" -o /go/bin/postgres-backup /go/src/github.com/artarts36/postgres-backup/cmd/postgres-backup/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X 'main.Version=${APP_VERSION}' -X 'main.BuildDate=${BUILD_TIME}'" -o /go/bin/postgres-backup /go/src/github.com/artarts36/postgres-backup/cmd/postgres-backup/main.go
 
 ######################################################
 
 FROM postgres:18-alpine
+
+LABEL org.swarm-deploy.cron.artifacts.match="event: backup_stored"
+LABEL org.swarm-deploy.cron.artifacts.mapping='{"database":"db_name","object_key":"object_key","size_bytes":"size_bytes"}'
 
 RUN rm -rf /var/lib/postgresql/data
 

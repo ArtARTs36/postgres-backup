@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,18 +19,22 @@ func NewFileSystemStorage(root string) (*FileSystemStorage, error) {
 	return &FileSystemStorage{root: root}, nil
 }
 
-func (fs *FileSystemStorage) Put(key string, data io.Reader) error {
+func (fs *FileSystemStorage) Put(key string, data io.Reader) (FileInfo, error) {
 	path := filepath.Join(fs.root, key)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
+		return FileInfo{}, err
 	}
 	file, err := os.Create(path)
 	if err != nil {
-		return err
+		return FileInfo{}, err
 	}
-	defer file.Close()
-	_, err = io.Copy(file, data)
-	return err
+
+	size, err := io.Copy(file, data)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return FileInfo{}, err
+	}
+
+	return FileInfo{Key: key, Size: size}, nil
 }
 
 func (fs *FileSystemStorage) List(prefix string) ([]FileInfo, error) {
@@ -47,7 +52,10 @@ func (fs *FileSystemStorage) List(prefix string) ([]FileInfo, error) {
 		if entry.IsDir() {
 			continue
 		}
-		info, _ := entry.Info()
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			return nil, infoErr
+		}
 		objects = append(objects, FileInfo{
 			Key:  filepath.Join(prefix, entry.Name()),
 			Size: info.Size(),

@@ -31,6 +31,7 @@ type CreatingBackup struct {
 type Creator struct {
 	metrics metrics.Collector
 	storage storage.Storage
+	results *slog.Logger
 }
 
 func getPgDumpVersion() (string, error) {
@@ -48,7 +49,7 @@ func getPgDumpVersion() (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-func NewCreator(metrics metrics.Collector, store storage.Storage) (*Creator, error) {
+func NewCreator(metrics metrics.Collector, store storage.Storage, results *slog.Logger) (*Creator, error) {
 	version, err := getPgDumpVersion()
 	if err != nil {
 		return nil, fmt.Errorf("pg_dump check failed: %w", err)
@@ -56,12 +57,13 @@ func NewCreator(metrics metrics.Collector, store storage.Storage) (*Creator, err
 
 	slog.Info("[creator] using pg_dump", slog.String("version", version))
 
-	return &Creator{metrics: metrics, storage: store}, nil
+	return &Creator{metrics: metrics, storage: store, results: results}, nil
 }
 
 func (bc *Creator) Create(ctx context.Context, req CreatingBackup) error {
 	timestamp := time.Now().UTC().Format("2006-01-02T15-04-05Z")
 	tempFile := fmt.Sprintf("%s/backup_%s.dump", req.TempDir, timestamp)
+	defer os.Remove(tempFile)
 
 	slog.Info("[creator] running pg_dump", slog.String("temp_file", tempFile))
 
@@ -81,7 +83,8 @@ func (bc *Creator) Create(ctx context.Context, req CreatingBackup) error {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to run pg_dump: %w; stderr: %s", err, strings.TrimSpace(stderr.String()))
+		return backupFailed(ctx, req.Database, "dump",
+			fmt.Errorf("failed to run pg_dump: %w; stderr: %s", err, strings.TrimSpace(stderr.String())))
 	}
 
 	bc.metrics.IncBackupsTotal(req.Database)
@@ -93,21 +96,33 @@ func (bc *Creator) Create(ctx context.Context, req CreatingBackup) error {
 
 	file, err := os.Open(tempFile)
 	if err != nil {
-		_ = os.Remove(tempFile)
-		return fmt.Errorf("open dump file: %w", err)
+		return backupFailed(ctx, req.Database, "store", fmt.Errorf("open dump file: %w", err))
 	}
+
+	defer file.Close()
 
 	key := fmt.Sprintf("%s/backup_%s.dump", req.Database, timestamp)
-	if err = bc.storage.Put(key, file); err != nil {
-		file.Close()
-		_ = os.Remove(tempFile)
-		return fmt.Errorf("upload failed: %w", err)
+	info, err := bc.storage.Put(key, file)
+	if err != nil {
+		return backupFailed(ctx, req.Database, "store", fmt.Errorf("upload failed: %w", err))
 	}
 
-	file.Close()
-	_ = os.Remove(tempFile)
-
-	slog.Info("[creator] upload completed")
+	bc.results.InfoContext(ctx, "backup stored",
+		slog.String("event", "backup_stored"),
+		slog.String("database", req.Database),
+		slog.String("object_key", info.Key),
+		slog.Int64("size_bytes", info.Size),
+	)
 
 	return nil
+}
+
+func backupFailed(ctx context.Context, database, stage string, err error) error {
+	slog.ErrorContext(ctx, "backup failed",
+		slog.String("event", "backup_failed"),
+		slog.String("database", database),
+		slog.String("stage", stage),
+		slog.Any("err", err),
+	)
+	return err
 }

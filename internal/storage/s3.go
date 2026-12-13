@@ -43,9 +43,13 @@ func NewS3Storage(cfg S3Config) (*S3Storage, error) {
 	return &S3Storage{client: client, bucket: cfg.Bucket}, nil
 }
 
-func (s *S3Storage) Put(key string, data io.Reader) error {
-	_, err := s.client.PutObject(context.Background(), s.bucket, key, data, -1, minio.PutObjectOptions{})
-	return err
+func (s *S3Storage) Put(key string, data io.Reader) (FileInfo, error) {
+	info, err := s.client.PutObject(context.Background(), s.bucket, key, data, -1, minio.PutObjectOptions{})
+	if err != nil {
+		return FileInfo{}, err
+	}
+
+	return FileInfo{Key: info.Key, Size: info.Size}, nil
 }
 
 func (s *S3Storage) List(prefix string) ([]FileInfo, error) {
