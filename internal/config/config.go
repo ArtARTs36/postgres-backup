@@ -28,7 +28,7 @@ const (
 
 type Config struct {
 	Postgres      PostgresConfig   `envPrefix:"PG_"`
-	S3            storage.S3Config `envPrefix:"STORAGE_S3_"`
+	S3            storage.S3Config `env:"-"`
 	TempDir       string           `env:"TEMP_DIR" envDefault:"/tmp"`
 	MaxBackups    int              `env:"MAX_BACKUPS" envDefault:"10"`
 	MetricsServer string           `env:"METRICS_SERVER"`
@@ -41,6 +41,11 @@ func Load() (*Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
 		return nil, err
+	}
+	if cfg.StorageType == StorageTypeS3 {
+		if err := env.ParseWithOptions(&cfg.S3, env.Options{Prefix: "STORAGE_S3_"}); err != nil {
+			return nil, err
+		}
 	}
 	return &cfg, nil
 }

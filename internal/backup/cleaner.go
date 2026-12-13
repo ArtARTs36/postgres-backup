@@ -27,6 +27,12 @@ func (bc *Cleaner) CleanOldBackups(ctx context.Context, dbName string, maxBackup
 	prefix := dbName + "/"
 	objects, err := bc.storage.List(prefix)
 	if err != nil {
+		slog.ErrorContext(ctx, "backup cleanup failed",
+			slog.String("event", "cleanup_failed"),
+			slog.String("database", dbName),
+			slog.String("stage", "cleanup"),
+			slog.Any("err", err),
+		)
 		return fmt.Errorf("list objects: %w", err)
 	}
 
@@ -67,7 +73,7 @@ func (bc *Cleaner) CleanOldBackups(ctx context.Context, dbName string, maxBackup
 
 	for i := 0; i < len(backups)-maxBackups; i++ {
 		if err = bc.storage.Delete(ctx, backups[i].Key); err != nil {
-			slog.WarnContext(ctx, "[s3-storage] failed to delete object",
+			slog.WarnContext(ctx, "[cleaner] failed to delete object",
 				slog.String("key", backups[i].Key),
 				slog.Any("err", err),
 			)
@@ -75,6 +81,17 @@ func (bc *Cleaner) CleanOldBackups(ctx context.Context, dbName string, maxBackup
 		} else {
 			deleted++
 		}
+	}
+
+	if fails > 0 {
+		slog.ErrorContext(ctx, "backup cleanup failed",
+			slog.String("event", "cleanup_failed"),
+			slog.String("database", dbName),
+			slog.String("stage", "cleanup"),
+			slog.Int("deleted", deleted),
+			slog.Int("failed_deletions", fails),
+		)
+		return fmt.Errorf("failed to delete %d old backups", fails)
 	}
 
 	slog.InfoContext(ctx, "cleaned old backups",
