@@ -4,6 +4,8 @@ Backup PostgreSQL databases to S3.
 
 ## Usage with Swarm and Cron Controller
 
+[Cron Controller for Swarm](https://github.com/swarm-deploy/cron-controller)
+
 Set the schedule on the Swarm service and start with zero replicas. Cron Controller
 manages the replicas and records one artifact per successfully stored backup using
 the rules built into the image (`db_name`, `object_key`, `size_bytes`).
