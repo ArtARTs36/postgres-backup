@@ -6,7 +6,6 @@ Backup PostgreSQL databases to S3.
 
 - [Usage with Swarm and Cron Controller](#usage-with-swarm-and-cron-controller)
 - [Usage with Swarm and crazy-max/swarm-cronjob](#usage-with-swarm-and-crazy-maxswarm-cronjob)
-- [Build a branch image](#build-a-branch-image)
 
 ## Usage with Swarm and Cron Controller
 
@@ -97,9 +96,3 @@ services:
 The application exits with a non-zero code if any database backup or retention
 cleanup fails. Successfully stored backups still produce artifacts even if
 another database or a subsequent cleanup fails.
-
-## Build a branch image
-
-Run the **Build branch image** workflow manually and select a branch. It publishes
-`artarts36/postgres-backup:branch-<branch-name>` (slashes become hyphens).
-The tag is removed from Docker Hub when the branch is deleted.
