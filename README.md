@@ -2,7 +2,7 @@
 
 Backup PostgreSQL databases to S3.
 
-## Contents
+**Contents**
 
 - [Usage with Swarm and Cron Controller](#usage-with-swarm-and-cron-controller)
 - [Usage with Swarm and crazy-max/swarm-cronjob](#usage-with-swarm-and-crazy-maxswarm-cronjob)
