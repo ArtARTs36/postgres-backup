@@ -16,8 +16,7 @@ manages the replicas and records one artifact per successfully stored backup usi
 the rules built into the image (`db_name`, `object_key`, `size_bytes`).
 
 The two `org.swarm-deploy.service.sync.policy.*` labels are only needed when
-deploying through swarm-deploy. Remove the legacy `swarm.cronjob.*` labels when
-migrating from crazy-max/swarm-cronjob.
+deploying through [swarm-deploy](https://github.com/swarm-deploy/swarm-deploy)
 
 ```yaml
 services:
